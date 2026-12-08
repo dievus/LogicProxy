@@ -84,6 +84,10 @@ table.grid th {
   font-weight: 600; padding: 7px 9px; border-bottom: 1px solid var(--line); white-space: nowrap;
 }
 table.grid td { padding: 6px 9px; border-bottom: 1px solid #1a2027; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+table.grid td.req-size, table.grid td.res-size { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+table.grid td .cell-size { margin-left: 6px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.detail .meta .size-meta { color: var(--muted); }
+
 table.grid tbody tr { cursor: pointer; }
 table.grid tbody tr:hover { background: #151b22; }
 table.grid tbody tr.sel { background: #1c242d; }

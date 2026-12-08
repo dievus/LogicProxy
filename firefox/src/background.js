@@ -49,6 +49,11 @@
     return s.length > n ? s.slice(0, n) + "…[truncated]" : s;
   }
 
+  function byteLength(value) {
+    if (typeof value !== "string" || !value) return 0;
+    try { return new TextEncoder().encode(value).length; } catch (e) { return value.length; }
+  }
+
   function lightEvent(e) {
     return Object.assign({}, e, {
       reqBody: trunc(e.reqBody, 4000),
@@ -493,6 +498,10 @@
       cap.resHeaders = X.redactHeaders(cap.resHeaders);
     }
 
+    // Record sizes before the bounded snapshot rewrites the bodies.
+    cap.reqBytes = byteLength(cap.reqBody);
+    cap.resBytes = (typeof cap.resBody === "string" && cap.resBody.length) ? byteLength(cap.resBody) : null;
+
     // Bodies are expensive and sensitive. Keep a bounded snapshot; rules and
     // replay only need the beginning of any real request/response.
     const limit = Math.max(2048, Math.min(262144, Number(S.getConfig().bodyLimit) || 32768));
@@ -819,6 +828,9 @@
     }
 
     const results = runs.map(function (r) { return r.result; });
+    results.forEach(function (r) {
+      if (r) r.bytes = r.body != null ? byteLength(r.body) : null;
+    });
     if (count > 1) await reportRepeat(cap, spec, results, parallel);
 
     return {
@@ -922,6 +934,7 @@
         status: r.status || 0,
         ok: !!r.ok,
         error: r.error || null,
+        bytes: r.body != null ? byteLength(r.body) : null,
         body: trunc(r.body, 6000),
         url: meta.url || "",
         label: label,
@@ -1414,7 +1427,7 @@
         }
         return {
           exportedAt: new Date().toISOString(),
-          version: "0.8.4",
+          version: "0.8.5",
           snapshot: snap
         };
       }

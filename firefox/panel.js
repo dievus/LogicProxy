@@ -164,6 +164,31 @@
     try { return new Date(ts).toLocaleTimeString([], { hour12: false }); } catch (e) { return ""; }
   }
 
+  function textBytes(value) {
+    if (typeof value !== "string" || !value) return 0;
+    try { return new TextEncoder().encode(value).length; } catch (e) { return value.length; }
+  }
+
+  function requestBytes(e) {
+    if (!e) return null;
+    return e.reqBytes != null ? e.reqBytes : textBytes(e.reqBody);
+  }
+
+  function responseBytes(e) {
+    if (!e) return null;
+    return e.resBytes != null ? e.resBytes : (e.resBody ? textBytes(e.resBody) : null);
+  }
+
+  function fmtBytes(n) {
+    if (n == null || isNaN(n)) return "—";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) {
+      const kb = n / 1024;
+      return (kb < 10 ? kb.toFixed(1) : Math.round(kb)) + " KB";
+    }
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
   function identityOf(e) {
     if (!e) return "—";
     if (e.identity && e.identity !== "—") return e.identity;
@@ -255,12 +280,25 @@
     const td = document.createElement("td");
     if (e) {
       td.className = statusClass(e.status);
-      td.textContent = e.error ? "ERR" : (e.status || "?");
+      const code = el("span", "", e.error ? "ERR" : (e.status || "?"));
+      td.appendChild(code);
+      const size = responseBytes(e);
+      if (size != null) {
+        const badge = el("span", "cell-size", fmtBytes(size));
+        badge.title = size + " response bytes";
+        td.appendChild(badge);
+      }
       return td;
     }
     if (comp) {
       td.className = statusClass(comp.status);
-      td.textContent = comp.error ? "ERR" : (comp.status || "?");
+      td.appendChild(el("span", "", comp.error ? "ERR" : (comp.status || "?")));
+      const size = comp.bytes != null ? comp.bytes : (comp.body ? textBytes(comp.body) : null);
+      if (size != null) {
+        const badge = el("span", "cell-size", fmtBytes(size));
+        badge.title = size + " response bytes";
+        td.appendChild(badge);
+      }
       return td;
     }
     td.textContent = "—";
@@ -281,6 +319,14 @@
     tr.appendChild(el("td", "m-" + String(g.method || "").toUpperCase(), g.method || ""));
     tr.appendChild(el("td", "", hostOf(g.url)));
     tr.appendChild(el("td", "", pathOf(g.url)));
+    const reqSize = requestBytes(base);
+    const reqCell = el("td", "req-size", fmtBytes(reqSize));
+    if (reqSize != null) reqCell.title = reqSize + " request body bytes";
+    tr.appendChild(reqCell);
+    const resSize = responseBytes(base);
+    const resCell = el("td", "res-size", fmtBytes(resSize));
+    if (resSize != null) resCell.title = resSize + " response bytes";
+    tr.appendChild(resCell);
     tr.appendChild(statusCell(a, comps.A));
     const bCell = statusCell(b, comps.B);
     bCell.classList.add("col-b");
@@ -395,6 +441,9 @@
     meta.appendChild(el("span", "", e.method));
     meta.appendChild(el("span", statusClass(e.status), "status " + (e.status || "?")));
     meta.appendChild(el("span", "", (e.ms || 0) + " ms"));
+    meta.appendChild(el("span", "size-meta", "req " + fmtBytes(requestBytes(e))));
+    const resSize = responseBytes(e);
+    if (resSize != null) meta.appendChild(el("span", "size-meta", "res " + fmtBytes(resSize)));
     if (e.transport) meta.appendChild(el("span", "", e.transport));
     if (e.reqType) meta.appendChild(el("span", "", e.reqType));
     if (e.replay) meta.appendChild(el("span", "badge conf-low", "replay"));
@@ -583,6 +632,8 @@
     const cls = label === "A" ? "A" : label === "B" ? "B" : "anon";
     meta.appendChild(el("span", "auth auth-" + cls, label));
     meta.appendChild(el("span", statusClass(comp.status), "status " + (comp.status || "?")));
+    const compSize = comp.bytes != null ? comp.bytes : (comp.body ? textBytes(comp.body) : null);
+    if (compSize != null) meta.appendChild(el("span", "size-meta", "res " + fmtBytes(compSize)));
     meta.appendChild(el("span", "badge conf-low", "replay result"));
     if (comp.url) meta.appendChild(el("span", "muted", pathOf(comp.url)));
     wrap.appendChild(meta);
