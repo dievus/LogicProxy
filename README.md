@@ -124,9 +124,6 @@ inspected, and a SPA route that keeps stale DOM may place a box on an old
 component until the next DOM mutation. The overlay only reads the page; it does
 not submit anything.
 
-Try `demo/overlay-demo.html` in a browser for a static preview without loading
-the extension.
-
 ## Auto-diff safety
 
 Auto-diff sends real replay requests. It is off by default, and enabling it in
@@ -170,7 +167,6 @@ chrome/src/overlay.js          in-page overlay and HUD
 chrome/panel.*                 full panel UI (live, findings, replay, API, settings)
 chrome/popup.*                 toolbar popup (bind identities, pin, overlay toggle)
 chrome/icons/                  extension icons
-demo/overlay-demo.html         static overlay preview
 test/                          Node test suite
 scripts/                       syntax checker and release packager
 ```
