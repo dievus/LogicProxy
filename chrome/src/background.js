@@ -399,7 +399,6 @@
     const doneKey = (requestKey || key || "") + "|" + (ref ? ref.value : "session") + "|" + focusKey;
     const seen = autoDone.get(doneKey);
     if (seen && Date.now() - seen < 10 * 60 * 1000) return;
-    if (autoRuns.length >= 60) return;
     autoDone.set(doneKey, Date.now());
     autoRuns.push(Date.now());
     setTimeout(function () {
@@ -1479,7 +1478,7 @@
         }
         return {
           exportedAt: new Date().toISOString(),
-          version: "0.8.7",
+          version: "0.8.8",
           snapshot: snap
         };
       }
