@@ -343,15 +343,25 @@
       return;
     }
     const ids = S.getIdentities();
-    if (!ids.A || ids.A.anon) { noteAuto(cap, "identity A is not bound to a tab"); return; }
-    if (cap.tabId == null || cap.tabId !== ids.A.tabId) {
-      noteAuto(cap, "capture tab is not identity A");
+    const baseRole = ids.A && !ids.A.anon && ids.A.tabId != null ? "A"
+      : (ids.B && !ids.B.anon && ids.B.tabId != null ? "B" : null);
+    if (!baseRole) { noteAuto(cap, "no authenticated identity is bound to a tab"); return; }
+    const base = ids[baseRole];
+    if (cap.tabId == null || cap.tabId !== base.tabId) {
+      noteAuto(cap, "capture tab is not identity " + baseRole);
       return;
     }
     const ref = X.primaryRef(cap);
     const key = ref
       ? autoKey(host, endpoint, ref)
       : host + "|" + method + "|" + cap.url + "|" + (cap.reqBody || "");
+
+    // B is the baseline when A is missing/unauthenticated. Its own capture
+    // value is the B→B control.
+    if (baseRole === "B") {
+      scheduleAutoDiff(cap.id, ref, ref ? ref.value : "", key);
+      return;
+    }
 
     if (!ids.B || ids.B.anon) {
       scheduleAutoDiff(cap.id, ref, "", key);
@@ -397,7 +407,10 @@
     const cfg = S.getConfig();
     if (!cfg.activeReplay) throw new Error("Active replay is disabled. Enable it in Settings.");
     const ids = S.getIdentities();
-    if (!ids.A || ids.A.anon) throw new Error("Bind identity A to a tab first.");
+    const baseRole = ids.A && !ids.A.anon && ids.A.tabId != null ? "A"
+      : (ids.B && !ids.B.anon && ids.B.tabId != null ? "B" : null);
+    if (!baseRole) throw new Error("Bind identity A or B to a tab first.");
+    const base = ids[baseRole];
     const events = S.allEvents();
     const seen = new Set();
     const targets = [];
@@ -406,7 +419,7 @@
       const e = events[i];
       if (!e || e.k !== "http" || e.replay) continue;
       if (e.comparisons && (e.comparisons.anon || e.comparisons.B)) continue;
-      if (e.tabId == null || e.tabId !== ids.A.tabId) continue;
+      if (e.tabId == null || e.tabId !== base.tabId) continue;
       if (!S.allowsHost(X.hostOf(e))) continue;
       const method = String(e.method || "GET").toUpperCase();
       if (method !== "GET" && method !== "HEAD" && !(cfg.autoDiffMutations && cfg.allowMutations)) continue;
@@ -425,7 +438,9 @@
       const t = targets[i];
       let ref = t.ref;
       let bValue = "";
-      if (ids.B && !ids.B.anon && ref) {
+      if (baseRole === "B") {
+        bValue = ref ? ref.value : "";
+      } else if (ids.B && !ids.B.anon && ref) {
         const learned = bValues.get(t.key);
         if (learned) bValue = learned.value;
         else ref = null; // no B control value: fall back to session comparison
@@ -868,7 +883,7 @@
     }
 
     const ids = S.getIdentities();
-    const aAnon = !!(ids.A && ids.A.anon);
+    const aAnon = !ids.A || !!ids.A.anon;
     const bAnon = !ids.B || !!ids.B.anon;
     if (aAnon && bAnon) throw new Error("A and B cannot both be unauthenticated.");
     if (!aAnon && (!ids.A || !ids.A.tabId)) throw new Error("Bind identity A or mark it unauthenticated.");
@@ -1427,7 +1442,7 @@
         }
         return {
           exportedAt: new Date().toISOString(),
-          version: "0.8.5",
+          version: "0.8.6",
           snapshot: snap
         };
       }

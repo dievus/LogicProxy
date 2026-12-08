@@ -211,6 +211,36 @@
     });
   }
 
+  function verdictRank(v) {
+    switch (v) {
+      case "confirmed": return 6;
+      case "possible-leak": return 5;
+      case "public-resource": return 4;
+      case "protected": return 3;
+      case "inconclusive": return 2;
+      default: return 1;
+    }
+  }
+
+  function mergeVerdicts(first, second, allResults) {
+    const best = verdictRank(first.verdict) >= verdictRank(second.verdict) ? first : second;
+    const notes = [];
+    [first.note, second.note].forEach(function (n) {
+      if (n && notes.indexOf(n) === -1) notes.push(n);
+    });
+    return {
+      verdict: best.verdict,
+      confidence: best.confidence,
+      note: notes.join(" "),
+      sim: Object.assign({}, second.sim || {}, first.sim || {}),
+      rows: rowsOf(allResults),
+      mode: best.mode,
+      baselineLabel: best.baselineLabel,
+      testLabel: best.testLabel,
+      combined: true
+    };
+  }
+
   function diff(r) {
     const aA = r["A→A"], bB = r["B→B"], bA = r["B→A"], aB = r["A→B"];
     const sim = {};
@@ -223,6 +253,23 @@
     let note = "";
 
     const anonLabel = r["ANON→A"] ? "ANON→A" : (r["ANON→B"] ? "ANON→B" : null);
+
+    // With both sessions bound we now also run an unauthenticated control.
+    // Evaluate that and the cross-account comparison independently, then keep
+    // the stronger verdict.
+    if (anonLabel && (bA || aB)) {
+      const anonResults = {};
+      if (aA) anonResults["A→A"] = aA;
+      if (bB) anonResults["B→B"] = bB;
+      anonResults[anonLabel] = r[anonLabel];
+      const crossResults = {};
+      if (aA) crossResults["A→A"] = aA;
+      if (bB) crossResults["B→B"] = bB;
+      if (bA) crossResults["B→A"] = bA;
+      if (aB) crossResults["A→B"] = aB;
+      return mergeVerdicts(diff(anonResults), diff(crossResults), r);
+    }
+
     if (anonLabel) {
       const baselineLabel = anonLabel === "ANON→A" ? "A→A" : "B→B";
       const base = r[baselineLabel];
@@ -362,42 +409,33 @@
   function buildVariants(cap, ref, bValue, opts) {
     opts = opts || {};
     const aValue = ref ? ref.value : null;
-    let plan;
+    const aAnon = !!opts.aAnon;
+    const bAnon = !!opts.bAnon;
+    const plan = [];
 
-    if (!ref) {
-      if (opts.bAnon) {
-        plan = [
-          { label: "A→A", identity: "A" },
-          { label: "ANON→A", identity: "anon" }
-        ];
-      } else if (opts.aAnon) {
-        plan = [
-          { label: "B→B", identity: "B" },
-          { label: "ANON→B", identity: "anon" }
-        ];
-      } else {
-        plan = [
-          { label: "A→A", identity: "A" },
-          { label: "B→A", identity: "B" }
-        ];
+    // Every available identity runs, and an unauthenticated variant always
+    // runs as an additional control. With both sessions bound this means:
+    // A→A, B→B, B→A, A→B and ANON→A.
+    if (ref) {
+      if (!aAnon) {
+        plan.push({ label: "A→A", identity: "A", value: aValue });
+        if (!bAnon) {
+          plan.push({ label: "B→B", identity: "B", value: bValue });
+          plan.push({ label: "B→A", identity: "B", value: aValue });
+          plan.push({ label: "A→B", identity: "A", value: bValue });
+        }
+        plan.push({ label: "ANON→A", identity: "anon", value: aValue });
+      } else if (!bAnon) {
+        plan.push({ label: "B→B", identity: "B", value: bValue });
+        plan.push({ label: "ANON→B", identity: "anon", value: bValue });
       }
-    } else if (opts.bAnon) {
-      plan = [
-        { label: "A→A", identity: "A", value: aValue },
-        { label: "ANON→A", identity: "anon", value: aValue }
-      ];
-    } else if (opts.aAnon) {
-      plan = [
-        { label: "B→B", identity: "B", value: bValue },
-        { label: "ANON→B", identity: "anon", value: bValue }
-      ];
-    } else {
-      plan = [
-        { label: "A→A", identity: "A", value: aValue },
-        { label: "B→B", identity: "B", value: bValue },
-        { label: "B→A", identity: "B", value: aValue },
-        { label: "A→B", identity: "A", value: bValue }
-      ];
+    } else if (!aAnon) {
+      plan.push({ label: "A→A", identity: "A" });
+      if (!bAnon) plan.push({ label: "B→A", identity: "B" });
+      plan.push({ label: "ANON→A", identity: "anon" });
+    } else if (!bAnon) {
+      plan.push({ label: "B→B", identity: "B" });
+      plan.push({ label: "ANON→B", identity: "anon" });
     }
 
     return plan.map(function (p) {

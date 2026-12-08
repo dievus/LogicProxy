@@ -33,10 +33,21 @@ test("anonize removes credential headers", function () {
   assert.equal(spec.credentials, "omit");
 });
 
-test("buildVariants produces A/B control pairs", function () {
+test("buildVariants always adds unauthenticated when both sessions exist", function () {
   const plan = R.buildVariants(cap(), { where: "url-path", index: 3, key: "orders", value: "12345" }, "54321", {});
-  assert.deepEqual(plan.map(function (p) { return p.label; }), ["A→A", "B→B", "B→A", "A→B"]);
+  assert.deepEqual(plan.map(function (p) { return p.label; }), ["A→A", "B→B", "B→A", "A→B", "ANON→A"]);
   assert.match(plan[1].spec.url, /54321/);
+  assert.equal(plan[4].spec.credentials, "omit");
+});
+
+test("buildVariants adds unauthenticated when only B is authenticated", function () {
+  const plan = R.buildVariants(cap(), { where: "url-path", index: 3, key: "orders", value: "12345" }, "12345", { aAnon: true, bAnon: false });
+  assert.deepEqual(plan.map(function (p) { return p.label; }), ["B→B", "ANON→B"]);
+});
+
+test("buildVariants adds unauthenticated when only A is authenticated", function () {
+  const plan = R.buildVariants(cap(), { where: "url-path", index: 3, key: "orders", value: "12345" }, "", { aAnon: false, bAnon: true });
+  assert.deepEqual(plan.map(function (p) { return p.label; }), ["A→A", "ANON→A"]);
 });
 
 test("diff confirms cross-account access when B receives A's object", function () {
@@ -57,6 +68,31 @@ test("diff confirms unauthenticated access when bodies match", function () {
   const verdict = R.diff({ "A→A": body, "ANON→A": body });
   assert.equal(verdict.verdict, "confirmed");
   assert.equal(verdict.mode, "anon");
+});
+
+test("diff evaluates anon and cross-account variants together", function () {
+  const alice = { ok: true, status: 200, body: JSON.stringify({ id: 12345, name: "Alice" }) };
+  const bob = { ok: true, status: 200, body: JSON.stringify({ id: 54321, name: "Bob" }) };
+  const confirmed = R.diff({
+    "A→A": alice,
+    "B→B": bob,
+    "B→A": alice,
+    "A→B": bob,
+    "ANON→A": alice
+  });
+  assert.equal(confirmed.verdict, "confirmed");
+  assert.equal(confirmed.combined, true);
+  assert.ok(confirmed.sim.ANON_vs_BASE != null);
+  assert.ok(confirmed.sim.BA_vs_AA != null);
+
+  const denied = R.diff({
+    "A→A": alice,
+    "B→B": bob,
+    "B→A": { ok: true, status: 403, body: "" },
+    "A→B": { ok: true, status: 403, body: "" },
+    "ANON→A": { ok: true, status: 401, body: "" }
+  });
+  assert.equal(denied.verdict, "protected");
 });
 
 test("similarity ignores volatile keys and compares JSON scalars", function () {
