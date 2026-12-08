@@ -352,6 +352,14 @@
       var s = 0;
       var linkPath = normalizePath(u.pathname);
       var pathMatch = pathIsSpecific && linkPath === fPath;
+      // Navigation tabs on a report page all point at the current document
+      // with different #fragments. They are not anchors for an API finding.
+      var sameDocument = false;
+      try {
+        sameDocument = linkPath === normalizePath(location.pathname) &&
+          String(u.search || "") === String(location.search || "");
+      } catch (e) { /* keep false */ }
+      if (sameDocument && pathMatch) return;
       if (pathIsSpecific && u.pathname === fPath) s += 42;
       else if (pathMatch) s += 30;
       if (ref) {

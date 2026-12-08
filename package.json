@@ -1,6 +1,6 @@
 {
   "name": "logicproxy",
-  "version": "0.8.10",
+  "version": "0.8.11",
   "private": true,
   "description": "In-browser business-logic proxy with an in-page overlay",
   "scripts": {
