@@ -6,10 +6,6 @@ replays requests as identity **A**, identity **B**, or unauthenticated to
 confirm them. It also draws those candidates directly onto the page with an
 in-page overlay.
 
-This is the renamed and extended LogicHound project. The old IndexedDB database
-(`logichound`) is migrated automatically to `logicproxy` on first start, so
-existing captures survive the upgrade.
-
 ## Screenshots
 
 ![Overlay HUD](docs/images/overlay-hud.png)
