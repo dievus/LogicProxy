@@ -1414,7 +1414,7 @@
         }
         return {
           exportedAt: new Date().toISOString(),
-          version: "0.8.2",
+          version: "0.8.3",
           snapshot: snap
         };
       }

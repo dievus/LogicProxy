@@ -28,10 +28,26 @@
   var MAX_BOXES = 60;
   var MIN_SCORE = 34;
 
+  var COLLAPSE_KEY = "lp_overlay_collapsed";
+
+  function readCollapsed() {
+    try {
+      return window.sessionStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function writeCollapsed(collapsed) {
+    try {
+      window.sessionStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch (e) { /* storage unavailable */ }
+  }
+
   var state = {
     enabled: true,
     hidden: false,
-    collapsed: false,
+    collapsed: readCollapsed(),
     forceShow: false,
     filter: null,
     host: location.host,
@@ -489,6 +505,7 @@
 
     root.querySelector("#hud-collapse").addEventListener("click", function () {
       state.collapsed = true;
+      writeCollapsed(true);
       renderHud();
     });
     root.querySelector("#hud-close").addEventListener("click", function () {
@@ -498,6 +515,7 @@
     });
     root.querySelector("#hud-mini").addEventListener("click", function () {
       state.collapsed = false;
+      writeCollapsed(false);
       renderHud();
     });
     state.listEl.addEventListener("click", function (e) {
@@ -869,6 +887,7 @@
   function selectFinding(key) {
     state.selectedKey = key;
     state.collapsed = false;
+    writeCollapsed(false);
     var entry = state.byKey.get(key);
     if (entry && entry.el) {
       scrollToEl(entry.el);
@@ -1022,6 +1041,7 @@
     state.enabled = true;
     state.hidden = false;
     state.collapsed = false;
+    writeCollapsed(false);
     state.forceShow = true;
     state.filter = null;
     annotate();
