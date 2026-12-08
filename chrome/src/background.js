@@ -124,6 +124,34 @@
     overlayTimer = setTimeout(flushOverlayQueue, 200);
   }
 
+  function ensureOverlayInTab(tabId) {
+    return new Promise(function (resolve) {
+      if (tabId == null || tabId < 0 || !chrome.scripting || !chrome.scripting.executeScript) {
+        resolve(false);
+        return;
+      }
+      try {
+        chrome.scripting.executeScript({
+          target: { tabId: tabId },
+          files: ["src/overlay.js"]
+        }, function () {
+          void chrome.runtime.lastError;
+          resolve(true);
+        });
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
+  function activateOverlayForTab(tab) {
+    if (!tab || tab.id == null || !/^https?:/i.test(String(tab.url || ""))) return;
+    ensureOverlayInTab(tab.id).then(function () {
+      const host = hostOfUrl(tab.url);
+      queueOverlay(host ? [host] : null);
+    });
+  }
+
   function sendOverlayFocus(tabId, key, done) {
     const deliver = function (retry) {
       try {
@@ -1652,7 +1680,8 @@
     if (msg.type === "LH_OVERLAY_SET") {
       ready().then(function () {
         return S.setConfig({ overlay: !!msg.enabled });
-      }).then(function (config) {
+      }).then(async function (config) {
+        if (msg.enabled && msg.tabId != null) await ensureOverlayInTab(msg.tabId);
         queueOverlay(null);
         broadcast({ type: "config", config: config });
         sendResponse({ ok: true, config: config });
@@ -1695,6 +1724,7 @@
       }).then(function (ids) {
         sendResponse({ ok: true, identities: ids });
         broadcast({ type: "identities", identities: ids });
+        activateOverlayForTab(msg.tab);
       }).catch(function (e) { sendResponse({ ok: false, error: e.message }); });
       return true;
     }
@@ -1724,6 +1754,7 @@
       }).then(function (pins) {
         sendResponse({ ok: true, pins: pins, config: S.getConfig() });
         broadcast({ type: "pins", pins: pins, config: S.getConfig() });
+        activateOverlayForTab(msg.tab);
       }).catch(function (e) { sendResponse({ ok: false, error: e.message }); });
       return true;
     }
@@ -1742,6 +1773,7 @@
       captureControl(msg.action, msg.tab).then(function (state) {
         sendResponse({ ok: true, config: state.config, pins: state.pins });
         broadcast({ type: "capture", config: state.config, pins: state.pins });
+        if (msg.action === "start") activateOverlayForTab(msg.tab);
       }).catch(function (e) { sendResponse({ ok: false, error: e.message }); });
       return true;
     }

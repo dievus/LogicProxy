@@ -10,6 +10,15 @@ This is the renamed and extended LogicHound project. The old IndexedDB database
 (`logichound`) is migrated automatically to `logicproxy` on first start, so
 existing captures survive the upgrade.
 
+## Screenshots
+
+![Overlay HUD](docs/images/overlay-hud.png)
+
+![Panel showing a captured request](docs/images/panel-live.jpg)
+
+The panel screenshot uses a private lab target; the session cookie value has
+been redacted.
+
 ## Install
 
 Chrome / Edge (Manifest V3):

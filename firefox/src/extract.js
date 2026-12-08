@@ -342,7 +342,7 @@
   }
 
   // ---- header privacy -----------------------------------------------------
-  const SENSITIVE_HEADER = /^(authorization|cookie|set-cookie|proxy-authorization|x-api-key|x-auth-token|x-access-token|x-csrf-token|x-xsrf-token)$/i;
+  const SENSITIVE_HEADER = /^(authorization|cookie|set-cookie|proxy-authorization|x-api-key|x-auth-token|x-access-token)$/i;
 
   function redactHeaders(headers) {
     return (headers || []).map(function (h) {

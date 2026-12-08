@@ -212,7 +212,11 @@
   });
   $("#overlay").addEventListener("click", function () {
     const next = !(config.overlay !== false);
-    send({ type: "LH_OVERLAY_SET", enabled: next }).then(function (res) {
+    send({
+      type: "LH_OVERLAY_SET",
+      enabled: next,
+      tabId: tab && tab.id != null ? tab.id : null
+    }).then(function (res) {
       if (res.ok) {
         config = res.config || config;
         renderOverlay();

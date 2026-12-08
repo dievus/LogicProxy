@@ -32,6 +32,7 @@
     enabled: true,
     hidden: false,
     collapsed: false,
+    forceShow: false,
     filter: null,
     host: location.host,
     findings: [],
@@ -492,6 +493,7 @@
     });
     root.querySelector("#hud-close").addEventListener("click", function () {
       state.hidden = true;
+      state.forceShow = false;
       hideUi();
     });
     root.querySelector("#hud-mini").addEventListener("click", function () {
@@ -576,7 +578,7 @@
 
   function annotate() {
     state.lastAnnotate = Date.now();
-    if (!state.enabled || state.hidden || !state.findings.length || !TOP) {
+    if (!state.enabled || state.hidden || (!state.findings.length && !state.forceShow) || !TOP) {
       hideUi();
       return;
     }
@@ -678,7 +680,7 @@
 
   function renderHud() {
     if (!state.hudEl) return;
-    if (!state.findings.length || state.hidden) {
+    if ((!state.findings.length && !state.forceShow) || state.hidden) {
       state.hudEl.classList.add("lp-hidden");
       return;
     }
@@ -974,6 +976,8 @@
       state.lastHref = location.href;
       state.host = location.host;
       state.selectedKey = null;
+      state.filter = null;
+      state.hidden = false;
       annotate();
       repull();
     }, 1200);
@@ -1003,10 +1007,14 @@
     var was = state.enabled;
     state.enabled = !!on;
     if (!state.enabled) {
+      state.forceShow = false;
       hideUi();
       return;
     }
-    if (!was) state.hidden = false;
+    if (!was) {
+      state.hidden = false;
+      state.forceShow = true;
+    }
     annotate();
   }
 
@@ -1014,6 +1022,7 @@
     state.enabled = true;
     state.hidden = false;
     state.collapsed = false;
+    state.forceShow = true;
     state.filter = null;
     annotate();
     var entry = state.byKey.get(key);
@@ -1024,10 +1033,14 @@
     selectFinding(key);
   }
 
-  function repull() {
+  function repull(attempt) {
     if (!TOP) return;
+    var tries = attempt || 0;
     send({ type: "LH_OVERLAY_PULL", page: location.href }, function (res) {
-      if (!res || !res.ok) return;
+      if (!res || !res.ok) {
+        if (tries < 3) setTimeout(function () { repull(tries + 1); }, 1000);
+        return;
+      }
       setEnabled(res.enabled !== false);
       setFindings(res.findings || []);
     });
