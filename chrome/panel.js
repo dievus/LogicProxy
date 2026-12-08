@@ -17,7 +17,8 @@
     replayRef: null,
     replayRefs: [],
     methodKey: "",
-    pendingFocus: null
+    pendingFocus: null,
+    autoBackfillRequested: false
   };
 
   (function readFocusParam() {
@@ -102,6 +103,7 @@
       renderIdentities();
       updateScope();
       renderLive();
+      scheduleAutoBackfill();
     } else if (msg.type === "pins") {
       state.pins = msg.pins || [];
       if (msg.config) state.config = msg.config;
@@ -114,6 +116,8 @@
       state.config = msg.config || state.config;
       renderOverlayState();
       updateScope();
+      if (!state.config.autoDiff) state.autoBackfillRequested = false;
+      else scheduleAutoBackfill();
     } else if (msg.type === "cleared") {
       state.events = [];
       state.findings = [];
@@ -1350,6 +1354,8 @@
       const res = await cmd("config.set", { patch: patch }, 60000);
       state.config = res.config;
       updateScope();
+      state.autoBackfillRequested = false;
+      scheduleAutoBackfill();
       $("#cfg-status").textContent = "saved.";
       setTimeout(function () { $("#cfg-status").textContent = ""; }, 1800);
     } catch (e) {
@@ -1416,6 +1422,33 @@
     if (name === "live") renderLive();
   }
 
+  function scheduleAutoBackfill() {
+    if (!state.config || !state.config.autoDiff || !state.config.activeReplay) return;
+    if (state.autoBackfillRequested) return;
+    const ids = state.identities || {};
+    const hasA = ids.A && !ids.A.anon && ids.A.tabId != null;
+    const hasB = ids.B && !ids.B.anon && ids.B.tabId != null;
+    if (!hasA && !hasB) return;
+    state.autoBackfillRequested = true;
+    let pass = 0;
+    const runPass = function () {
+      cmd("auto.existing", {}, 180000).then(async function (r) {
+        if (r && r.targets >= 12 && pass < 3) {
+          pass++;
+          setTimeout(runPass, 800);
+          return;
+        }
+        const snap = await cmd("snapshot", {}, 30000);
+        applySnapshot(snap);
+      }).catch(function () {
+        // A detached tab or disabled replay should not permanently disable
+        // backfill; a later snapshot can retry it.
+        state.autoBackfillRequested = false;
+      });
+    };
+    setTimeout(runPass, 700);
+  }
+
   function applySnapshot(s) {
     state.events = (s.events || []).slice(-800);
     state.findings = s.findings || [];
@@ -1436,6 +1469,7 @@
       $("#cookie-url").value = last.url || "";
     }
     schedulePendingFocus();
+    scheduleAutoBackfill();
   }
 
   // ---- wiring -------------------------------------------------------------

@@ -131,9 +131,10 @@ not submit anything.
 Auto-diff sends real replay requests. It is off by default, and enabling it in
 Settings requires an explicit confirmation. It only applies to **new** in-scope
 traffic with safe methods (GET/HEAD) unless mutating auto-diff is separately
-enabled. Binding an identity or opening the panel no longer replays stored
-history; use the Pair buttons for that. Configs upgraded from older builds with
-auto-diff already on are reset until the setting is confirmed again.
+enabled. When auto-diff is on, opening the panel backfills unpaired stored
+requests automatically in small batches; the Pair buttons remain available for
+an explicit run. Configs upgraded from older builds with auto-diff already on
+are reset until the setting is confirmed again.
 
 ## Development
 
