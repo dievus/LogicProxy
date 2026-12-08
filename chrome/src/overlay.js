@@ -465,7 +465,7 @@
     var close = document.createElement("button");
     close.className = "icon";
     close.id = "hud-close";
-    close.title = "Hide on this page";
+    close.title = "Turn overlay off";
     close.textContent = "×";
     header.appendChild(logo);
     header.appendChild(ttl);
@@ -512,6 +512,9 @@
       state.hidden = true;
       state.forceShow = false;
       hideUi();
+      // The X is a close for the whole overlay, so keep the global setting in
+      // sync with what the popup and panel display.
+      send({ type: "LH_OVERLAY_SET", enabled: false });
     });
     root.querySelector("#hud-mini").addEventListener("click", function () {
       state.collapsed = false;

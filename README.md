@@ -108,7 +108,9 @@ The overlay is the `chrome/src/overlay.js` content script (identical copy in
   navigation.
 
 Toggle it from the toolbar popup (`Overlay: on/off`), the **Overlay** button in
-the Live toolbar, or **Settings → show the in-page overlay**.
+the Live toolbar, or **Settings → show the in-page overlay**. Closing the HUD
+with **×** turns the overlay off globally so the popup and panel stay in sync;
+the collapsed/minimized state is remembered across page refreshes.
 
 Matching is generic and best-effort:
 
