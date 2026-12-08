@@ -350,12 +350,17 @@
       var u = safeUrl(href);
       if (!u) return;
       var s = 0;
+      var linkPath = normalizePath(u.pathname);
+      var pathMatch = pathIsSpecific && linkPath === fPath;
       if (pathIsSpecific && u.pathname === fPath) s += 42;
-      else if (pathIsSpecific && normalizePath(u.pathname) === fPath) s += 30;
+      else if (pathMatch) s += 30;
       if (ref) {
-        if (ref.where === "url-path" && u.pathname.split("/").indexOf(String(ref.value)) !== -1) s += 48;
-        if (ref.where === "url-query" && u.searchParams.get(ref.key) === String(ref.value)) s += 48;
-        if (ref.key && u.searchParams.get(ref.key) === String(ref.value)) s += 32;
+        // A reference value alone is not enough: every tab/navigation link on
+        // a report page contains the same review UUID. Only treat the link as
+        // an anchor when it actually addresses the finding's endpoint.
+        if (ref.where === "url-path" && pathMatch) s += 48;
+        if (ref.where === "url-query" && pathMatch && u.searchParams.get(ref.key) === String(ref.value)) s += 48;
+        if (ref.key && pathMatch && u.searchParams.get(ref.key) === String(ref.value)) s += 32;
       }
       if (rule === "state-change-get" && /[?&]/.test(href)) s += 12;
       if (/api-docs/.test(rule) && /(swagger|openapi|api-docs|redoc)/i.test(href)) s += 55;

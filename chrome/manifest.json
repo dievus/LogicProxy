@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LogicProxy",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "In-browser business-logic proxy with an in-page overlay: object references, mass assignment, price tampering, workflow gaps, and cross-account replay.",
   "minimum_chrome_version": "114",
   "permissions": [
