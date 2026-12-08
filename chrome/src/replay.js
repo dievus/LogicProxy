@@ -362,6 +362,46 @@
       return { verdict: cv, confidence: cc, note: cn, sim: simC, rows: rowsOf(r), mode: "cross" };
     }
 
+    if (aB && bB && !bA) {
+      const simR = { AB_vs_BB: similarity(aB.body, bB.body) };
+      let rv = "inconclusive";
+      let rc = "low";
+      let rn = "";
+      if (!aB || !bB) {
+        rv = "error";
+        rn = "The A→B variant or the B baseline did not return a result.";
+      } else if (!aB.ok || !bB.ok) {
+        rv = "error";
+        rn = "Replay failed at the network layer: " + (aB.error || bB.error || "unknown");
+      } else if (!is2xx(bB.status)) {
+        rv = "inconclusive";
+        rn = "The B baseline (B→B) returned " + bB.status + ".";
+      } else if (aB.status === 401 || aB.status === 403 || aB.status === 404) {
+        rv = "protected";
+        rc = "high";
+        rn = "Identity A was denied (" + aB.status + ") when requesting B's object.";
+      } else if (is2xx(aB.status) && /<html/i.test(String(aB.body || "")) && /sign\s?in|log\s?in|unauthorized|access denied/i.test(String(aB.body || ""))) {
+        rv = "error";
+        rn = "Identity A received a login/denied page.";
+      } else if (is2xx(aB.status) && simR.AB_vs_BB >= 0.75) {
+        rv = "confirmed";
+        rc = simR.AB_vs_BB >= 0.9 ? "high" : "medium";
+        rn = "Identity A received B's object: the response is " + Math.round(simR.AB_vs_BB * 100) +
+          "% identical to B's own object. This is a likely BOLA/IDOR.";
+      } else if (is2xx(aB.status) && X.hasPII(aB.body)) {
+        rv = "possible-leak";
+        rc = "low";
+        rn = "Identity A got a 2xx response containing PII when requesting B's object. Inspect manually.";
+      } else if (is2xx(aB.status)) {
+        rv = "inconclusive";
+        rn = "Identity A got " + aB.status + " but the response does not clearly match B's object.";
+      } else {
+        rv = "inconclusive";
+        rn = "Identity A received " + aB.status + ".";
+      }
+      return { verdict: rv, confidence: rc, note: rn, sim: simR, rows: rowsOf(r), mode: "cross", reverse: true };
+    }
+
     if (!aA || !bB || !bA) {
       verdict = "error";
       note = "One or more variants did not return a result. Check that both identity tabs are still logged in.";
@@ -408,31 +448,50 @@
 
   function buildVariants(cap, ref, bValue, opts) {
     opts = opts || {};
-    const aValue = ref ? ref.value : null;
+    const baseRole = opts.baseRole === "B" ? "B" : "A";
     const aAnon = !!opts.aAnon;
     const bAnon = !!opts.bAnon;
+    const both = !aAnon && !bAnon;
+    const hasAValue = opts.aValue != null && String(opts.aValue) !== "";
+    const aValue = baseRole === "B"
+      ? (hasAValue ? opts.aValue : null)
+      : (ref ? ref.value : null);
+    const bOwn = baseRole === "B"
+      ? (ref ? ref.value : null)
+      : bValue;
     const plan = [];
 
     // Every available identity runs, and an unauthenticated variant always
-    // runs as an additional control. With both sessions bound this means:
-    // A→A, B→B, B→A, A→B and ANON→A.
+    // runs as an additional control. Captures from either bound tab use that
+    // tab as the baseline, so A and B both get populated for either source.
     if (ref) {
-      if (!aAnon) {
+      if (!aAnon && baseRole === "B" && aValue == null) {
+        plan.push({ label: "B→B", identity: "B", value: bOwn });
+        if (both) plan.push({ label: "A→B", identity: "A", value: bOwn });
+        plan.push({ label: "ANON→B", identity: "anon", value: bOwn });
+      } else if (!aAnon) {
         plan.push({ label: "A→A", identity: "A", value: aValue });
-        if (!bAnon) {
-          plan.push({ label: "B→B", identity: "B", value: bValue });
+        if (both) {
+          plan.push({ label: "B→B", identity: "B", value: bOwn });
           plan.push({ label: "B→A", identity: "B", value: aValue });
-          plan.push({ label: "A→B", identity: "A", value: bValue });
+          plan.push({ label: "A→B", identity: "A", value: bOwn });
         }
-        plan.push({ label: "ANON→A", identity: "anon", value: aValue });
+        plan.push({ label: baseRole === "B" ? "ANON→B" : "ANON→A", identity: "anon",
+          value: baseRole === "B" ? bOwn : aValue });
       } else if (!bAnon) {
-        plan.push({ label: "B→B", identity: "B", value: bValue });
-        plan.push({ label: "ANON→B", identity: "anon", value: bValue });
+        plan.push({ label: "B→B", identity: "B", value: bOwn });
+        plan.push({ label: "ANON→B", identity: "anon", value: bOwn });
       }
     } else if (!aAnon) {
-      plan.push({ label: "A→A", identity: "A" });
-      if (!bAnon) plan.push({ label: "B→A", identity: "B" });
-      plan.push({ label: "ANON→A", identity: "anon" });
+      if (both && baseRole === "B") {
+        plan.push({ label: "B→B", identity: "B" });
+        plan.push({ label: "A→B", identity: "A" });
+        plan.push({ label: "ANON→B", identity: "anon" });
+      } else {
+        plan.push({ label: "A→A", identity: "A" });
+        if (both) plan.push({ label: "B→A", identity: "B" });
+        plan.push({ label: "ANON→A", identity: "anon" });
+      }
     } else if (!bAnon) {
       plan.push({ label: "B→B", identity: "B" });
       plan.push({ label: "ANON→B", identity: "anon" });

@@ -29,6 +29,7 @@
   const pendingReq = new Map();
   const netHeaders = new Map();
   const bValues = new Map();
+  const aValues = new Map();
   const pendingAuto = new Map();
   const autoDone = new Map();
   const autoRuns = [];
@@ -311,21 +312,29 @@
     autoDone.forEach(function (v, k) { if (now - v > 30 * 60 * 1000) autoDone.delete(k); });
     autoSuppress.forEach(function (v, k) { if (now - v > 30000) autoSuppress.delete(k); });
     bValues.forEach(function (v, k) { if (now - v.ts > 60 * 60 * 1000) bValues.delete(k); });
+    aValues.forEach(function (v, k) { if (now - v.ts > 60 * 60 * 1000) aValues.delete(k); });
     while (autoRuns.length && autoRuns[0] < now - 60000) autoRuns.shift();
   }
 
-  function learnBValue(cap) {
+  function learnRefValue(cap) {
     if (cap.replay) return;
     const ids = S.getIdentities();
-    if (!ids.B || ids.B.anon || cap.tabId == null || cap.tabId !== ids.B.tabId) return;
+    if (cap.tabId == null) return;
+    const role = ids.A && !ids.A.anon && cap.tabId === ids.A.tabId ? "A"
+      : (ids.B && !ids.B.anon && cap.tabId === ids.B.tabId ? "B" : null);
+    if (!role) return;
     const ref = X.primaryRef(cap);
     if (!ref) return;
     const key = autoKey(X.hostOf(cap), X.endpointKey(cap), ref);
-    bValues.set(key, { value: ref.value, ts: Date.now() });
+    if (role === "A") aValues.set(key, { value: ref.value, ts: Date.now() });
+    else bValues.set(key, { value: ref.value, ts: Date.now() });
+
+    // If an A-origin request was waiting for B's own value, start the full
+    // comparison as soon as B traffic reveals it.
     const p = pendingAuto.get(key);
-    if (p) {
+    if (p && role === "B") {
       pendingAuto.delete(key);
-      scheduleAutoDiff(p.eventId, p.ref, ref.value, key);
+      scheduleAutoDiff(p.eventId, p.ref, ref.value, key, p.requestKey, { baseRole: "A" });
     }
   }
 
@@ -343,48 +352,51 @@
       return;
     }
     const ids = S.getIdentities();
-    const baseRole = ids.A && !ids.A.anon && ids.A.tabId != null ? "A"
-      : (ids.B && !ids.B.anon && ids.B.tabId != null ? "B" : null);
-    if (!baseRole) { noteAuto(cap, "no authenticated identity is bound to a tab"); return; }
-    const base = ids[baseRole];
-    if (cap.tabId == null || cap.tabId !== base.tabId) {
-      noteAuto(cap, "capture tab is not identity " + baseRole);
-      return;
-    }
+    const baseRole = ids.A && !ids.A.anon && cap.tabId === ids.A.tabId ? "A"
+      : (ids.B && !ids.B.anon && cap.tabId === ids.B.tabId ? "B" : null);
+    if (!baseRole) { noteAuto(cap, "capture tab is not a bound identity"); return; }
     const ref = X.primaryRef(cap);
     const key = ref
       ? autoKey(host, endpoint, ref)
       : host + "|" + method + "|" + cap.url + "|" + (cap.reqBody || "");
+    const requestKey = (key || "") + "|" + String(cap.url || "") + "|" + String(cap.reqBody || "");
 
-    // B is the baseline when A is missing/unauthenticated. Its own capture
-    // value is the B→B control.
+    // Captures from B use B as the baseline and learn A's own value as the
+    // control when available. Captures from A use A as the baseline.
     if (baseRole === "B") {
-      scheduleAutoDiff(cap.id, ref, ref ? ref.value : "", key);
+      let aValue = "";
+      if (ids.A && !ids.A.anon && ref) {
+        const learned = aValues.get(key);
+        if (learned) aValue = learned.value;
+      }
+      scheduleAutoDiff(cap.id, ref, ref ? ref.value : "", key, requestKey,
+        { baseRole: "B", aValue: aValue });
       return;
     }
 
     if (!ids.B || ids.B.anon) {
-      scheduleAutoDiff(cap.id, ref, "", key);
+      scheduleAutoDiff(cap.id, ref, "", key, requestKey, { baseRole: "A" });
       return;
     }
     if (!ref) {
-      scheduleAutoDiff(cap.id, null, "", key);
+      scheduleAutoDiff(cap.id, null, "", key, requestKey, { baseRole: "A" });
       return;
     }
     const learned = bValues.get(key);
     if (learned) {
-      scheduleAutoDiff(cap.id, ref, learned.value, key);
+      scheduleAutoDiff(cap.id, ref, learned.value, key, requestKey, { baseRole: "A" });
       return;
     }
-    pendingAuto.set(key, { eventId: cap.id, ref: ref, ts: Date.now() });
-    scheduleAutoDiff(cap.id, null, "", key);
+    pendingAuto.set(key, { eventId: cap.id, ref: ref, requestKey: requestKey, ts: Date.now() });
+    scheduleAutoDiff(cap.id, null, "", key, requestKey, { baseRole: "A" });
     pruneAuto();
   }
 
-  function scheduleAutoDiff(eventId, ref, bValue, key) {
+  function scheduleAutoDiff(eventId, ref, bValue, key, requestKey, focus) {
     if (!S.getConfig().autoDiff) return;
     pruneAuto();
-    const doneKey = (key || "") + "|" + (ref ? ref.value : "session");
+    const focusKey = focus ? (focus.baseRole || "A") + "|" + (focus.aValue || "") : "A|";
+    const doneKey = (requestKey || key || "") + "|" + (ref ? ref.value : "session") + "|" + focusKey;
     const seen = autoDone.get(doneKey);
     if (seen && Date.now() - seen < 10 * 60 * 1000) return;
     if (autoRuns.length >= 60) return;
@@ -392,7 +404,14 @@
     autoRuns.push(Date.now());
     setTimeout(function () {
       autoChain = autoChain.then(function () {
-        return runReplay({ eventId: eventId, ref: ref, bValue: bValue, auto: true });
+        return runReplay({
+          eventId: eventId,
+          ref: ref,
+          bValue: bValue,
+          auto: true,
+          baseRole: focus && focus.baseRole ? focus.baseRole : "A",
+          aValue: focus ? focus.aValue : ""
+        });
       }).catch(function (e) {
         autoDone.delete(doneKey);
         const msg = e && e.message ? e.message : String(e);
@@ -407,10 +426,9 @@
     const cfg = S.getConfig();
     if (!cfg.activeReplay) throw new Error("Active replay is disabled. Enable it in Settings.");
     const ids = S.getIdentities();
-    const baseRole = ids.A && !ids.A.anon && ids.A.tabId != null ? "A"
-      : (ids.B && !ids.B.anon && ids.B.tabId != null ? "B" : null);
-    if (!baseRole) throw new Error("Bind identity A or B to a tab first.");
-    const base = ids[baseRole];
+    const hasA = ids.A && !ids.A.anon && ids.A.tabId != null;
+    const hasB = ids.B && !ids.B.anon && ids.B.tabId != null;
+    if (!hasA && !hasB) throw new Error("Bind identity A or B to a tab first.");
     const events = S.allEvents();
     const seen = new Set();
     const targets = [];
@@ -418,8 +436,9 @@
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i];
       if (!e || e.k !== "http" || e.replay) continue;
-      if (e.comparisons && (e.comparisons.anon || e.comparisons.B)) continue;
-      if (e.tabId == null || e.tabId !== base.tabId) continue;
+      if (e.comparisons && (e.comparisons.anon || e.comparisons.A || e.comparisons.B)) continue;
+      const role = hasA && e.tabId === ids.A.tabId ? "A" : (hasB && e.tabId === ids.B.tabId ? "B" : null);
+      if (!role) continue;
       if (!S.allowsHost(X.hostOf(e))) continue;
       const method = String(e.method || "GET").toUpperCase();
       if (method !== "GET" && method !== "HEAD" && !(cfg.autoDiffMutations && cfg.allowMutations)) continue;
@@ -427,9 +446,10 @@
       const key = ref
         ? autoKey(X.hostOf(e), X.endpointKey(e), ref)
         : X.hostOf(e) + "|" + String(e.method || "GET").toUpperCase() + "|" + e.url + "|" + (e.reqBody || "");
-      if (seen.has(key)) continue;
-      seen.add(key);
-      targets.push({ event: e, ref: ref, key: key });
+      const seenKey = role + "|" + key + "|" + (ref ? ref.value : "");
+      if (seen.has(seenKey)) continue;
+      seen.add(seenKey);
+      targets.push({ event: e, ref: ref, key: key, role: role });
       if (targets.length >= 12) break;
     }
 
@@ -438,15 +458,27 @@
       const t = targets[i];
       let ref = t.ref;
       let bValue = "";
-      if (baseRole === "B") {
+      let aValue = "";
+      if (t.role === "B") {
         bValue = ref ? ref.value : "";
-      } else if (ids.B && !ids.B.anon && ref) {
+        if (hasA && ref) {
+          const learned = aValues.get(t.key);
+          if (learned) aValue = learned.value;
+        }
+      } else if (hasB && ref) {
         const learned = bValues.get(t.key);
         if (learned) bValue = learned.value;
         else ref = null; // no B control value: fall back to session comparison
       }
       try {
-        await runReplay({ eventId: t.event.id, ref: ref, bValue: bValue, auto: true });
+        await runReplay({
+          eventId: t.event.id,
+          ref: ref,
+          bValue: bValue,
+          aValue: aValue,
+          baseRole: t.role,
+          auto: true
+        });
         runs++;
       } catch (e) {
         console.warn("[LogicProxy] stored pair skipped:", e && e.message ? e.message : e);
@@ -565,7 +597,7 @@
     tabSeq.set(key, seq);
 
     await persistFindings(findings);
-    learnBValue(cap);
+    learnRefValue(cap);
     maybeAutoDiff(cap);
   }
 
@@ -912,7 +944,12 @@
       }
     }
 
-    const plan = LH.Replay.buildVariants(cap, payload.ref, payload.bValue, { aAnon: aAnon, bAnon: bAnon });
+    const plan = LH.Replay.buildVariants(cap, payload.ref, payload.bValue, {
+      aAnon: aAnon,
+      bAnon: bAnon,
+      baseRole: payload.baseRole === "B" ? "B" : "A",
+      aValue: payload.aValue
+    });
     const results = {};
     const sent = [];
     for (let i = 0; i < plan.length; i++) {
@@ -1442,7 +1479,7 @@
         }
         return {
           exportedAt: new Date().toISOString(),
-          version: "0.8.6",
+          version: "0.8.7",
           snapshot: snap
         };
       }

@@ -55,8 +55,10 @@ sent anywhere; captures and findings stay in the browser profile.
    comparison.
 4. Use **Replay** / **Differential…** on a finding. Differential runs every
    available identity and always adds an unauthenticated control; with both A
-   and B bound it sends A→A, B→B, B→A, A→B and ANON→A. Enable mutating replay
-   in Settings only when you intend to send POST/PUT/PATCH/DELETE.
+   and B bound it sends A→A, B→B, B→A, A→B and ANON→A. Auto-diff now handles
+   captures from either bound tab and uses that tab as the baseline. Enable
+   mutating replay in Settings only when you intend to send
+   POST/PUT/PATCH/DELETE.
 5. Use **Pair visible** / **Pair stored A requests** only when you explicitly
    want to replay stored history. Auto-diff, when enabled, applies to new
    in-scope traffic only.

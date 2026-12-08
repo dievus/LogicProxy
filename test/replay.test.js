@@ -100,3 +100,37 @@ test("similarity ignores volatile keys and compares JSON scalars", function () {
   const b = JSON.stringify({ id: 1, amount: 10, updatedAt: "2026-02-02T00:00:00Z" });
   assert.equal(R.similarity(a, b), 1);
 });
+
+test("buildVariants supports B as the baseline with A and anon", function () {
+  const plan = R.buildVariants(
+    cap(),
+    { where: "url-path", index: 3, key: "orders", value: "22222" },
+    "22222",
+    { baseRole: "B", aValue: "11111" }
+  );
+  assert.deepEqual(plan.map(function (p) { return p.label; }), ["A→A", "B→B", "B→A", "A→B", "ANON→B"]);
+  assert.match(plan[0].spec.url, /11111/);
+  assert.match(plan[1].spec.url, /22222/);
+});
+
+test("buildVariants still populates A/B/anon for a B capture without A's value", function () {
+  const plan = R.buildVariants(
+    cap(),
+    { where: "url-path", index: 3, key: "orders", value: "22222" },
+    "22222",
+    { baseRole: "B", aValue: "" }
+  );
+  assert.deepEqual(plan.map(function (p) { return p.label; }), ["B→B", "A→B", "ANON→B"]);
+});
+
+test("diff confirms reverse cross-access when A receives B's object", function () {
+  const alice = { ok: true, status: 200, body: JSON.stringify({ id: 11111, name: "Alice" }) };
+  const bob = { ok: true, status: 200, body: JSON.stringify({ id: 22222, name: "Bob" }) };
+  const verdict = R.diff({
+    "B→B": bob,
+    "A→B": bob,
+    "ANON→B": { ok: true, status: 401, body: "" }
+  });
+  assert.equal(verdict.verdict, "confirmed");
+  assert.equal(verdict.combined, true);
+});
