@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LogicProxy</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      width: 320px; margin: 0; padding: 14px;
+      background: #0b0d10; color: #d7dee7;
+      font: 12.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    h1 { font-size: 15px; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .logo {
+      width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+      background: linear-gradient(135deg, #f97316, #b91c1c); font-weight: 800; color: #fff; font-size: 11px;
+    }
+    .site { margin: 10px 0 4px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #7d8794; word-break: break-all; }
+    .host { font-size: 13px; color: #22d3ee; margin-bottom: 8px; word-break: break-all; }
+    .row { display: flex; gap: 8px; margin-top: 8px; }
+    button {
+      flex: 1; background: #161b22; color: #d7dee7; border: 1px solid #252c35;
+      border-radius: 7px; padding: 7px 8px; cursor: pointer; font: inherit;
+    }
+    button:hover { border-color: #3b4654; }
+    button.primary { background: #f97316; border-color: #f97316; color: #140a02; font-weight: 600; }
+    button.danger { color: #ef4444; border-color: #7f1d1d; }
+    button:disabled { opacity: .45; cursor: default; }
+    .ident { border: 1px solid #252c35; border-radius: 7px; padding: 6px 8px; margin-top: 6px; background: #11151a; font-size: 11.5px; }
+    .ident b { color: #f97316; }
+    .ident span { color: #7d8794; font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; word-break: break-all; }
+    .status { margin-top: 9px; color: #7d8794; font-size: 11px; min-height: 15px; }
+    .warn { color: #f59e0b; }
+    .ok { color: #22c55e; }
+    .bad { color: #ef4444; }
+  </style>
+</head>
+<body>
+  <h1><span class="logo">LP</span> LogicProxy</h1>
+  <div class="site" id="site-url">…</div>
+  <div class="host" id="site-host"></div>
+
+  <div class="row">
+    <button id="cap-start" class="primary">Start</button>
+    <button id="cap-pause">Pause</button>
+    <button id="cap-stop" class="danger">Stop</button>
+  </div>
+  <div class="status" id="cap-state"></div>
+
+  <div class="row">
+    <button id="bind-a">Bind as A</button>
+    <button id="bind-b">Bind as B</button>
+  </div>
+  <div class="row">
+    <button id="anon-a">A: unauth</button>
+    <button id="anon-b">B: unauth</button>
+  </div>
+  <div class="row">
+    <button id="pin">Pin capture to this tab</button>
+  </div>
+  <div class="row">
+    <button id="overlay">Overlay: on</button>
+  </div>
+  <div class="row">
+    <button id="open-panel" class="primary">Open panel</button>
+  </div>
+  <div class="row">
+    <button id="diag">Check this tab</button>
+  </div>
+  <div class="row">
+    <button id="clear-data" class="danger">Clear captured data</button>
+  </div>
+
+  <div id="idents"></div>
+  <div class="status" id="status"></div>
+  <div class="status" id="diag-out"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LogicProxy</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">LP</span>
+      <div>
+        <h1>LogicProxy</h1>
+        <p>in-browser business-logic proxy</p>
+      </div>
+    </div>
+    <div class="topstats">
+      <span id="stat-events">0 events</span>
+      <span id="stat-findings">0 findings</span>
+      <span id="conn" class="pill ok">connected</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="live">Live</button>
+    <button class="tab" data-tab="findings">Findings <b id="badge-findings">0</b></button>
+    <button class="tab" data-tab="replay">Replay</button>
+    <button class="tab" data-tab="api">API</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <section id="tab-live" class="tabpane active">
+      <div class="toolbar">
+        <input id="live-filter" type="search" placeholder="filter host or path…">
+        <select id="live-method" title="Show only one request method">
+          <option value="">all methods</option>
+        </select>
+        <label class="switch"><input id="pause" type="checkbox"> pause capture</label>
+        <button id="live-overlay" class="primary" title="Show candidate findings on the page">Overlay: on</button>
+        <button id="live-pair" title="Pair unpaired A requests now">Pair visible</button>
+        <span class="muted" id="live-scope"></span>
+        <span class="muted" id="live-autodiff"></span>
+        <span class="muted" id="live-count"></span>
+      </div>
+      <div class="split">
+        <div class="tablewrap">
+          <table class="grid" id="live-table">
+            <thead><tr><th>time</th><th>method</th><th>host</th><th>path</th><th>auth A</th><th class="col-b">auth B</th><th>unauth</th><th>via</th></tr></thead>
+            <tbody id="live-rows"></tbody>
+          </table>
+          <p class="empty" id="live-empty">No in-scope requests yet. Capture is off until a host is in the allowlist: pin the target tab from the toolbar popup, or add the host in Settings. Then reload the target tab and click around.</p>
+        </div>
+        <aside class="detail" id="live-detail">
+          <p class="muted">Select a request to inspect it.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="tab-findings" class="tabpane">
+      <div class="toolbar">
+        <select id="findings-filter">
+          <option value="">all severities</option>
+          <option value="high">high</option>
+          <option value="medium">medium</option>
+          <option value="low">low</option>
+        </select>
+        <select id="findings-method" title="Show only one request method">
+          <option value="">all methods</option>
+        </select>
+        <span class="muted">Candidates. Confirm replayable ones with the differential engine.</span>
+        <span class="muted" id="findings-status"></span>
+      </div>
+      <div id="finding-list" class="findings"></div>
+      <p class="empty" id="findings-empty">No candidates yet.</p>
+    </section>
+
+    <section id="tab-replay" class="tabpane">
+      <div class="card">
+        <h2>Replay</h2>
+        <p class="muted">
+          Edit the request, choose which session to send it as, then replay.
+          Mutating methods stay blocked until mutation replay is enabled in Settings.
+        </p>
+        <label class="field">Capture
+          <select id="replay-event"></select>
+        </label>
+        <div class="muted" id="replay-source"></div>
+        <div class="grid2">
+          <label class="field">Method
+            <select id="edit-method">
+              <option>GET</option><option>POST</option><option>PUT</option>
+              <option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+            </select>
+          </label>
+          <label class="field">Send as
+            <select id="replay-auth">
+              <option value="origin">Originating session</option>
+              <option value="A">Identity A</option>
+              <option value="B">Identity B</option>
+              <option value="anon">Unauthenticated</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">URL
+          <input id="edit-url" type="text" spellcheck="false">
+        </label>
+        <label class="field">Headers (one per line, Name: value)
+          <textarea id="edit-headers" rows="4" spellcheck="false"></textarea>
+        </label>
+        <label class="field">Body
+          <textarea id="edit-body" rows="5" spellcheck="false"></textarea>
+        </label>
+        <div class="row">
+          <button id="replay-plain-run" class="primary" disabled>Send</button>
+          <button id="replay-probe" disabled>Probe</button>
+          <button id="replay-reset">Reset to capture</button>
+          <label class="muted">× <input id="replay-count" type="number" min="1" max="20" value="1" style="width:56px"></label>
+          <label class="switch"><input id="replay-parallel" type="checkbox"> parallel</label>
+          <span class="muted" id="replay-plain-status"></span>
+        </div>
+        <pre id="replay-plain-out" class="res hidden"></pre>
+        <div id="replay-probe-out"></div>
+      </div>
+
+      <div class="card" id="replay-diff-card">
+        <h2>Differential replay</h2>
+        <p class="muted">
+          Swaps the object reference when one exists; otherwise compares the same request across sessions (function-level authorization).
+          A/B can be bound tabs or unauthenticated. Bind <b>A</b> in a normal window and <b>B</b> in an incognito/container window when you need two accounts.
+        </p>
+        <div class="identities" id="replay-identities"></div>
+
+        <div class="grid2">
+          <label class="field">Object reference
+            <select id="replay-ref"></select>
+          </label>
+          <label class="field">Field / path
+            <input id="replay-key" type="text" readonly>
+          </label>
+          <label class="field">A's value (from capture)
+            <input id="replay-a-value" type="text" readonly>
+          </label>
+          <label class="field">B's own object ID (control)
+            <input id="replay-b-value" type="text" placeholder="e.g. 102">
+          </label>
+        </div>
+
+        <div class="row">
+          <button id="replay-run" class="primary" disabled>Run differential</button>
+          <span class="muted" id="replay-status"></span>
+        </div>
+        <pre id="replay-verdict" class="verdict hidden"></pre>
+        <div id="replay-results"></div>
+      </div>
+      <div class="card">
+        <h2>Rules</h2>
+        <p class="muted">Passive rules run automatically on every captured request.</p>
+        <ul class="rules">
+          <li><b>mass-assign</b> — client writes server-owned fields (role, balance, owner_id…)</li>
+          <li><b>price-tamper</b> — negative/zero/absurd money or quantity accepted</li>
+          <li><b>idor-candidate</b> — object reference in a 2xx response, PII elevates it</li>
+          <li><b>enumeration</b> — sequential values (tracking codes, order IDs) on one endpoint</li>
+          <li><b>state-change-get</b> — mutating verb reached over GET</li>
+          <li><b>repeat-action</b> — same business mutation accepted repeatedly without idempotency</li>
+          <li><b>auth-no-password</b> — identifier + code with no primary credential</li>
+          <li><b>response-link-host</b> — reset/verify link built on a different host</li>
+          <li><b>api-docs-exposed</b> — reachable Swagger/OpenAPI/Redoc document</li>
+          <li><b>client-trust</b> — sensitive value in a hidden/disabled control</li>
+          <li><b>workflow-skip</b> — final step reached without a prerequisite</li>
+          <li><b>race-window</b> — value-bearing mutation with no idempotency key</li>
+          <li><b>passive</b> — CORS, CSRF, verbose errors, GraphQL introspection, cookie flags</li>
+          <li><b>webRequest</b> — document navigations, form POST bodies, and Service-Worker request metadata</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="tab-api" class="tabpane">
+      <div class="card">
+        <h2>OpenAPI / Swagger</h2>
+        <p class="muted">
+          Load a JSON spec through the current session, pick an operation, then replay or probe it.
+          YAML specs are not supported; use the JSON URL.
+        </p>
+        <div class="grid2">
+          <label class="field">Base URL (for auto-detect)
+            <input id="api-base" type="text" placeholder="http://192.168.4.46:8080">
+          </label>
+          <label class="field">Spec URL
+            <input id="api-url" type="text" placeholder="http://…/swagger/v1/swagger.json">
+          </label>
+        </div>
+        <div class="row">
+          <button id="api-detect">Auto-detect</button>
+          <button id="api-load" class="primary">Load spec</button>
+          <span class="muted" id="api-status"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Operations <span id="api-count" class="muted"></span></h2>
+        <div class="toolbar">
+          <input id="api-filter" type="search" placeholder="filter method, path, summary…">
+          <span class="muted" id="api-title"></span>
+        </div>
+        <div class="tablewrap" style="max-height:340px">
+          <table class="grid">
+            <thead><tr><th>method</th><th>path</th><th>summary</th></tr></thead>
+            <tbody id="api-ops"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="api-empty">Load a spec or auto-detect one.</p>
+      </div>
+
+      <div class="card" id="api-op-card" style="display:none">
+        <h2 id="api-op-title">Operation</h2>
+        <pre id="api-op-preview" class="req"></pre>
+        <div class="row">
+          <button id="api-send">Open in Replay</button>
+          <button id="api-probe" class="primary">Probe</button>
+          <span class="muted" id="api-probe-status"></span>
+        </div>
+        <div class="row">
+          <label class="switch"><input id="probe-values" type="checkbox" checked> values</label>
+          <label class="switch"><input id="probe-refs" type="checkbox" checked> references</label>
+          <label class="switch"><input id="probe-mass" type="checkbox"> mass-assign</label>
+          <label class="switch"><input id="probe-unauth" type="checkbox"> unauthenticated</label>
+        </div>
+        <div id="probe-results"></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="tabpane">
+      <div class="card">
+        <h2>Scope and safety</h2>
+        <p class="muted">Capture is opt-in: with an empty list nothing is captured. Pinning a tab adds its host here; you can also add hosts manually. Active replay uses the same list. Nothing leaves this browser.</p>
+        <label class="field">In-scope hosts (one per line)
+          <textarea id="cfg-hosts" rows="4" placeholder="192.168.4.46&#10;staging.example.com"></textarea>
+        </label>
+        <label class="switch"><input id="cfg-active" type="checkbox"> enable active differential replay</label>
+        <label class="switch"><input id="cfg-mutations" type="checkbox"> allow mutation replay (POST/PUT/PATCH/DELETE)</label>
+        <label class="switch"><input id="cfg-autodiff" type="checkbox"> auto-run differential on new requests (GET/HEAD)</label>
+        <label class="switch"><input id="cfg-autodiff-mut" type="checkbox"> include mutating methods in auto-diff (needs mutation replay)</label>
+        <p class="muted">Auto-diff sends real replay requests as soon as new in-scope traffic arrives. It never replays stored history on its own; use the explicit Pair buttons for that. Leave it off until you are ready to generate traffic.</p>
+        <label class="switch"><input id="cfg-overlay" type="checkbox"> show the in-page overlay on captured pages</label>
+        <p class="muted">The overlay draws a box around the form, field or link that best matches each finding, with a small HUD listing everything. It only reads the page DOM; the matching is best-effort, especially for SPA routes and shadow DOM.</p>
+        <p class="muted">Every new GET/HEAD from A is compared: object references get a control swap, reference-less requests get a session comparison. Auto-diff needs the host allowlisted and identity A pinned. If B is not bound (or is marked unauth), the B side is unauthenticated and needs no tab. For a two-account test, bind and pin B too.</p>
+        <label class="field">Allowed sensitive fields (comma separated, suppresses mass-assign)
+          <input id="cfg-allowed" type="text" placeholder="status, plan">
+        </label>
+        <div class="grid2">
+          <label class="field">Max stored events
+            <input id="cfg-max" type="number" min="200" max="20000" step="100">
+          </label>
+          <label class="field">Retention (hours, 0 = keep)
+            <input id="cfg-retention" type="number" min="0" max="720" step="1">
+          </label>
+        </div>
+        <label class="field">Max request/response body stored (bytes)
+          <input id="cfg-body-limit" type="number" min="2048" max="262144" step="2048">
+        </label>
+        <p class="muted">Old events/findings are pruned on startup and periodically. Bodies are truncated when captured, so lowering the body limit only affects new traffic.</p>
+        <label class="switch"><input id="cfg-retain-auth" type="checkbox"> retain Authorization/Cookie headers in captures</label>
+        <p class="muted">Off by default: credential headers are stored as <code>[redacted]</code> and exports are scrubbed. Turn this on only when replaying a token-only API requires the original headers.</p>
+        <div class="row">
+          <button id="cfg-save" class="primary">Save settings</button>
+          <span class="muted" id="cfg-status"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Identities</h2>
+        <div class="identities" id="settings-identities"></div>
+        <p class="muted">Open the target as user A in a normal window, click the LogicProxy icon, choose <b>Bind A</b>. Repeat as user B in an incognito window (enable “Allow in Incognito” on the extension details page).</p>
+        <div class="row">
+          <button id="id-clear-a">Clear A</button>
+          <button id="id-clear-b">Clear B</button>
+        </div>
+        <div class="row">
+          <button id="id-anon-a">Toggle A unauth</button>
+          <button id="id-anon-b">Toggle B unauth</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Capture tabs</h2>
+        <p class="muted">Pin capture to specific tabs. With no pins, everything inside the host scope is captured. Pin/unpin from the toolbar popup on the target tab.</p>
+        <div class="identities" id="pins"></div>
+        <p class="muted" id="pins-empty">No pinned tabs.</p>
+        <div class="row">
+          <button id="pins-clear">Clear pins (capture all in scope)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Cookies</h2>
+        <label class="field">URL to inspect
+          <input id="cookie-url" type="text" placeholder="https://target.example.com/">
+        </label>
+        <div class="row">
+          <button id="cookie-scan">Scan cookies</button>
+          <span class="muted" id="cookie-status"></span>
+        </div>
+        <div id="cookie-result"></div>
+      </div>
+
+      <div class="card">
+        <h2>Data</h2>
+        <div class="row">
+          <button id="data-export">Export JSON</button>
+          <button id="data-pair">Pair stored A requests</button>
+          <button id="data-rescan">Re-scan stored</button>
+          <button id="data-prune">Prune out-of-scope</button>
+          <button id="data-clear" class="danger">Wipe captured data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="src/extract.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>
